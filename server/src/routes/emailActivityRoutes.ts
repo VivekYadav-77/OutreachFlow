@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { validate } from "../middleware/validate.js";
-import { exportEmailActivities, getEmailActivitySummary, listEmailActivities } from "../services/emailActivityService.js";
+import { exportEmailActivities, getEmailActivitySummary, listContactActivities, listEmailActivities, listRecruiterEventTimeline } from "../services/emailActivityService.js";
 
 const activityQuerySchema = z.object({
   type: z.enum(["all", "replies", "bounces", "imports"]).optional().default("all"),
@@ -35,6 +35,27 @@ emailActivityRoutes.get("/export", validate("query", exportQuerySchema), async (
     res.header("Content-Disposition", `attachment; filename="${exported.filename}"`);
     res.header("X-Exported-Row-Count", String(exported.count));
     res.send(exported.buffer);
+  } catch (error) {
+    next(error);
+  }
+});
+
+emailActivityRoutes.get("/contacts", validate("query", activityQuerySchema), async (req, res, next) => {
+  try {
+    res.json({ ok: true, data: await listContactActivities(req.query as never) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+emailActivityRoutes.get("/contacts/:id/timeline", async (req, res, next) => {
+  try {
+    const recruiterId = parseInt(req.params.id, 10);
+    if (isNaN(recruiterId)) {
+      res.status(400).json({ ok: false, error: { message: "Invalid recruiter ID" } });
+      return;
+    }
+    res.json({ ok: true, data: await listRecruiterEventTimeline(recruiterId) });
   } catch (error) {
     next(error);
   }

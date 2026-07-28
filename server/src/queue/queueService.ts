@@ -199,7 +199,7 @@ export async function pickNextJob() {
 
 export async function markJobSent(jobId: number, gmailMessageId?: string, gmailThreadId?: string) {
   const sentAt = new Date();
-  const [job] = await db.update(emailQueue).set({ state: "Sent", sentAt, gmailMessageId, gmailThreadId, updatedAt: new Date() }).where(eq(emailQueue.id, jobId)).returning();
+  const [job] = await db.update(emailQueue).set({ state: "Sent", sentAt, gmailMessageId, gmailThreadId, lastError: null, updatedAt: new Date() }).where(eq(emailQueue.id, jobId)).returning();
   if (job.recruiterId) {
     await recordEmailActivity({
       eventType: "ACCEPTED_BY_GMAIL",
@@ -261,7 +261,7 @@ export async function pauseQueue() {
 
 export async function resumeQueue() {
   await setWorkerStatus("running");
-  await db.update(emailQueue).set({ state: "Pending", updatedAt: new Date() }).where(eq(emailQueue.state, "Paused"));
+  await db.update(emailQueue).set({ state: "Pending", lastError: null, updatedAt: new Date() }).where(eq(emailQueue.state, "Paused"));
   await schedulePendingJobsFromNow("worker.rescheduled_on_resume");
   await createLog({ event: "worker.resumed", message: "Worker resumed" });
 }

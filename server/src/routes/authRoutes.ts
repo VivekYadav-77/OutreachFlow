@@ -3,7 +3,7 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { getAuthStatus, getGoogleAuthUrl, handleGoogleCallback } from "../auth/googleAuth.js";
 import { validate } from "../middleware/validate.js";
-import { markGoogleConnecting } from "../services/oauthConnectionService.js";
+import { disconnectGoogleAccount, markGoogleConnecting } from "../services/oauthConnectionService.js";
 import { emailWorker } from "../workers/emailWorker.js";
 
 export const authRoutes = Router();
@@ -12,6 +12,25 @@ authRoutes.get("/google", async (_req, res, next) => {
   try {
     await markGoogleConnecting();
     res.redirect(getGoogleAuthUrl());
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRoutes.get("/switch", async (_req, res, next) => {
+  try {
+    await markGoogleConnecting();
+    res.redirect(getGoogleAuthUrl(true));
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRoutes.post("/logout", async (_req, res, next) => {
+  try {
+    await disconnectGoogleAccount();
+    emailWorker.stop();
+    res.json({ ok: true });
   } catch (error) {
     next(error);
   }

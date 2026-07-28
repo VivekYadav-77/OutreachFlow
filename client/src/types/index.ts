@@ -143,3 +143,32 @@ export type ImportResult = {
   duplicates: number;
   errors: { row: number; reason: string }[];
 };
+
+export type ContactActivityItem = {
+  recruiterId: number;
+  recruiterName: string | null;
+  recruiterCompany: string | null;
+  recruiterEmail: string | null;
+  recruiterStatus: string | null;
+  lastEventType: string;
+  lastEventAt: string;
+  gmailThreadLink: string | null;
+  hasReply: boolean;
+  hasBounce: boolean;
+  totalEvents: number;
+};
+
+export type ContactActivityList = {
+  rows: ContactActivityItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type RecruiterTimelineEvent = {
+  id: number;
+  eventType: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  gmailThreadLink: string | null;
+};

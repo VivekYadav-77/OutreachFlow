@@ -181,3 +181,11 @@ export async function resumeAfterGoogleReconnect() {
   }
   return { resumedCampaigns: resumedCampaigns.length, resumedJobs: resumedJobs.length };
 }
+
+export async function disconnectGoogleAccount() {
+  const token = await getGoogleOAuthToken();
+  if (!token) return;
+  await pauseSendingForAuthFailure("Account disconnected by user");
+  await db.delete(oauthTokens).where(eq(oauthTokens.id, token.id));
+  await createLog({ event: "auth.disconnected", message: "Google OAuth disconnected by user" });
+}

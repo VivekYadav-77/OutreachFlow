@@ -68,11 +68,11 @@ function getOAuthClient() {
   return new google.auth.OAuth2(config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET, config.GOOGLE_REDIRECT_URI);
 }
 
-export function getGoogleAuthUrl() {
+export function getGoogleAuthUrl(forceAccountSelect?: boolean) {
   const client = getOAuthClient();
   return client.generateAuthUrl({
     access_type: "offline",
-    prompt: "consent",
+    prompt: forceAccountSelect ? "select_account consent" : "consent",
     scope: [GMAIL_SEND_SCOPE, GMAIL_READONLY_SCOPE, "https://www.googleapis.com/auth/userinfo.email"]
   });
 }

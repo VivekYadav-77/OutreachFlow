@@ -1,11 +1,11 @@
 import React from "react";
-import { AlertTriangle, Download, ExternalLink, Inbox, MailCheck, RefreshCw, Reply, Search, X } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, Inbox, MailCheck, RefreshCw, Reply, Search, X, CheckCircle2, Clock, Send, MessageSquare, SkipForward, ChevronRight, ChevronDown } from "lucide-react";
 import { API_URL, api, useApi } from "../api/client";
 import { Page } from "../components/Page";
 import { Spinner } from "../components/Spinner";
 import { StatCard } from "../components/StatCard";
 import { useToast } from "../context/ToastContext";
-import type { AuthStatus, EmailActivityItem, EmailActivityList, EmailActivitySummary, MonitorSummary, SentImportSummary } from "../types";
+import type { AuthStatus, EmailActivityItem, EmailActivityList, EmailActivitySummary, MonitorSummary, SentImportSummary, ContactActivityItem, ContactActivityList, RecruiterTimelineEvent } from "../types";
 
 type ActivityFilter = "all" | "replies" | "bounces" | "imports";
 type ActivityAction = "replies" | "bounces" | "import";
@@ -160,6 +160,162 @@ function ExportDialog({
   );
 }
 
+function RecruiterTimeline({ recruiterId }: { recruiterId: number }) {
+  const { data: timeline, loading, error } = useApi<RecruiterTimelineEvent[]>(`/api/email-activity/contacts/${recruiterId}/timeline`);
+
+  if (loading) {
+    return <div style={{ padding: "24px", display: "flex", justifyContent: "center" }}><Spinner size={24} /></div>;
+  }
+  
+  if (error || !timeline) {
+    return <div className="error">Failed to load timeline: {error}</div>;
+  }
+
+  const getEventIcon = (eventType: string) => {
+    switch (eventType) {
+      case "QUEUED": return { icon: <Clock size={14} />, className: "info" };
+      case "SENDING": return { icon: <Send size={14} />, className: "info" };
+      case "ACCEPTED_BY_GMAIL": return { icon: <CheckCircle2 size={14} />, className: "success" };
+      case "REPLY_RECEIVED": return { icon: <MessageSquare size={14} />, className: "success" };
+      case "BOUNCE": return { icon: <AlertTriangle size={14} />, className: "error" };
+      case "IMPORTED": return { icon: <Inbox size={14} />, className: "info" };
+      case "TEMPORARY_FAILURE": return { icon: <RefreshCw size={14} />, className: "warning" };
+      case "SKIPPED": return { icon: <SkipForward size={14} />, className: "" };
+      default: return { icon: <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }} />, className: "" };
+    }
+  };
+
+  return (
+    <div className="timeline-container">
+      <div className="timeline-header">Activity Timeline</div>
+      <div className="recruiter-timeline">
+        {timeline.map((event) => {
+          const { icon, className } = getEventIcon(event.eventType);
+          return (
+            <div key={event.id} className="timeline-event">
+              <div className={`timeline-event-icon ${className}`}>{icon}</div>
+              <div className="timeline-event-content">
+                <div className="timeline-event-header">
+                  <span className="timeline-event-title">{formatEventType(event.eventType)}</span>
+                  <span className="timeline-event-time">{formatDateTime(event.createdAt)}</span>
+                </div>
+                {Object.keys(event.metadata ?? {}).length > 0 && (
+                  <div className="timeline-event-meta">
+                    {Object.entries(event.metadata).filter(([, item]) => item !== null && item !== undefined && item !== "").map(([key, value]) => (
+                      <span key={key} className="timeline-meta-chip">{key}: {String(value)}</span>
+                    ))}
+                  </div>
+                )}
+                {event.gmailThreadLink && (
+                  <a href={event.gmailThreadLink} target="_blank" rel="noreferrer" className="timeline-event-link">
+                    <ExternalLink size={12} /> Open in Gmail
+                  </a>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {timeline.length === 0 && <div className="timeline-event-content"><span className="timeline-event-time">No events found.</span></div>}
+      </div>
+    </div>
+  );
+}
+
+function ContactSummaryTable({ query, refresh }: { query: string, refresh: number }) {
+  const { data, loading } = useApi<ContactActivityList>(`/api/email-activity/contacts?${query}`, refresh);
+  const [expandedId, setExpandedId] = React.useState<number | null>(null);
+
+  const toggleExpand = (id: number) => {
+    setExpandedId(prev => prev === id ? null : id);
+  };
+
+  const getStatusBadge = (status: string | null) => {
+    if (!status) return null;
+    const s = status.toLowerCase();
+    const className = ['sent', 'replied', 'failed', 'pending', 'skipped'].includes(s) ? s : '';
+    return <span className={`status-badge ${className}`}>{status}</span>;
+  };
+
+  const rows = data?.rows ?? [];
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 25)));
+  const page = data?.page ?? 1;
+
+  // Need to extract setPage somehow, but wait, the parent manages page state.
+  // Actually, we shouldn't handle pagination *inside* this component if the parent handles `query`.
+  // Wait, `EmailActivity` has pagination buttons that use its own `page` state and `activity` data totalPages.
+  // If we move the table here, we should just let the parent handle the wrapper and pagination.
+  // We'll return just the table. 
+  
+  return (
+    <>
+      <table>
+        <thead>
+          <tr>
+            <th>Contact</th>
+            <th>Email</th>
+            <th>Status</th>
+            <th>Last Event</th>
+            <th>Signals</th>
+            <th>Events</th>
+            <th>Thread</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <React.Fragment key={row.recruiterId}>
+              <tr className={`contact-row ${expandedId === row.recruiterId ? 'expanded' : ''}`} onClick={() => toggleExpand(row.recruiterId)}>
+                <td>
+                  <strong>{row.recruiterName ?? "Unknown"}</strong>
+                  {row.recruiterCompany && <div className="activity-subtext">{row.recruiterCompany}</div>}
+                </td>
+                <td>{row.recruiterEmail ?? "-"}</td>
+                <td>{getStatusBadge(row.recruiterStatus)}</td>
+                <td>
+                  <div>{formatEventType(row.lastEventType)}</div>
+                  <div className="activity-subtext">{formatDateTime(row.lastEventAt)}</div>
+                </td>
+                <td>
+                  <div className="signal-cell">
+                    {row.hasReply && <div className="signal-icon active-reply" title="Replied"><Reply size={14} /></div>}
+                    {row.hasBounce && <div className="signal-icon active-bounce" title="Bounced"><MailCheck size={14} /></div>}
+                  </div>
+                </td>
+                <td>
+                  <div className="events-badge">
+                    {row.totalEvents} {row.totalEvents === 1 ? 'event' : 'events'}
+                    {expandedId === row.recruiterId ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </div>
+                </td>
+                <td>
+                  {row.gmailThreadLink ? (
+                    <a href={row.gmailThreadLink} target="_blank" rel="noreferrer" className="action-btn" title="Open Gmail thread" onClick={e => e.stopPropagation()}>
+                      <ExternalLink size={14} />
+                    </a>
+                  ) : "-"}
+                </td>
+              </tr>
+              {expandedId === row.recruiterId && (
+                <tr className="contact-row-expand">
+                  <td colSpan={7}>
+                    <RecruiterTimeline recruiterId={row.recruiterId} />
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>
+          ))}
+          {!loading && rows.length === 0 && (
+            <tr>
+              <td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "24px" }}>
+                No contacts found.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 export function EmailActivity() {
   const [refresh, setRefresh] = React.useState(0);
   const [filter, setFilter] = React.useState<ActivityFilter>("all");
@@ -191,9 +347,14 @@ export function EmailActivity() {
 
   const { data: summary } = useApi<EmailActivitySummary>("/api/email-activity/summary", refresh);
   const { data: activity, loading: activityLoading } = useApi<EmailActivityList>(`/api/email-activity?${query}`, refresh);
+  const { data: contactsData } = useApi<ContactActivityList>(`/api/email-activity/contacts?${query}`, refresh);
+  
   const { data: authStatus } = useApi<AuthStatus>("/api/auth/status", refresh);
   const gmailReadReady = authStatus?.connected && authStatus.readScopeGranted !== false;
-  const totalPages = Math.max(1, Math.ceil((activity?.total ?? 0) / (activity?.pageSize ?? 25)));
+  
+  const currentTotal = filter === "all" ? (contactsData?.total ?? 0) : (activity?.total ?? 0);
+  const currentPageSize = filter === "all" ? (contactsData?.pageSize ?? 25) : (activity?.pageSize ?? 25);
+  const totalPages = Math.max(1, Math.ceil(currentTotal / currentPageSize));
   const filterSummary = React.useMemo(() => {
     const selectedFilter = FILTERS.find((item) => item.value === filter)?.label ?? "All";
     const summary = [`Type: ${selectedFilter}`];
@@ -380,46 +541,50 @@ export function EmailActivity() {
           </div>
         </div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Event</th>
-              <th>Recruiter</th>
-              <th>Email</th>
-              <th>Details</th>
-              <th>Thread</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(activity?.rows ?? []).map((row: EmailActivityItem) => (
-              <tr key={row.id}>
-                <td><span className={`status-${row.eventType.toLowerCase()}`}>{formatEventType(row.eventType)}</span></td>
-                <td>
-                  <strong>{row.recruiterName ?? "Unknown"}</strong>
-                  {row.recruiterCompany && <div className="activity-subtext">{row.recruiterCompany}</div>}
-                </td>
-                <td>{row.recruiterEmail ?? "-"}</td>
-                <td><span className="activity-metadata" title={metadataPreview(row.metadata)}>{metadataPreview(row.metadata)}</span></td>
-                <td>
-                  {row.gmailThreadLink ? (
-                    <a href={row.gmailThreadLink} target="_blank" rel="noreferrer" className="action-btn" title="Open Gmail thread">
-                      <ExternalLink size={14} />
-                    </a>
-                  ) : "-"}
-                </td>
-                <td>{formatDateTime(row.createdAt)}</td>
-              </tr>
-            ))}
-            {!activityLoading && (!activity?.rows || activity.rows.length === 0) && (
+        {filter === "all" ? (
+          <ContactSummaryTable query={query} refresh={refresh} />
+        ) : (
+          <table>
+            <thead>
               <tr>
-                <td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "24px" }}>
-                  No email activity found.
-                </td>
+                <th>Event</th>
+                <th>Recruiter</th>
+                <th>Email</th>
+                <th>Details</th>
+                <th>Thread</th>
+                <th>Time</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(activity?.rows ?? []).map((row: EmailActivityItem) => (
+                <tr key={row.id}>
+                  <td><span className={`status-${row.eventType.toLowerCase()}`}>{formatEventType(row.eventType)}</span></td>
+                  <td>
+                    <strong>{row.recruiterName ?? "Unknown"}</strong>
+                    {row.recruiterCompany && <div className="activity-subtext">{row.recruiterCompany}</div>}
+                  </td>
+                  <td>{row.recruiterEmail ?? "-"}</td>
+                  <td><span className="activity-metadata" title={metadataPreview(row.metadata)}>{metadataPreview(row.metadata)}</span></td>
+                  <td>
+                    {row.gmailThreadLink ? (
+                      <a href={row.gmailThreadLink} target="_blank" rel="noreferrer" className="action-btn" title="Open Gmail thread">
+                        <ExternalLink size={14} />
+                      </a>
+                    ) : "-"}
+                  </td>
+                  <td>{formatDateTime(row.createdAt)}</td>
+                </tr>
+              ))}
+              {!activityLoading && (!activity?.rows || activity.rows.length === 0) && (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "24px" }}>
+                    No email activity found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
 
         {totalPages > 1 && (
           <div className="pagination-container">

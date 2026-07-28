@@ -53,6 +53,16 @@ type ActivityListInput = {
   exportMode?: "all" | "withoutBounces";
 };
 
+type ContactListInput = {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  fromDate?: string;
+  toDate?: string;
+  fromTime?: string;
+  toTime?: string;
+};
+
 type EmailActivityRow = Awaited<ReturnType<typeof selectEmailActivityRows>>[number];
 
 export function mapLifecycleToLegacyStatus(status: string) {
@@ -278,6 +288,106 @@ export async function listEmailActivities(input: ActivityListInput = {}) {
   };
 }
 
+export async function listContactActivities(input: ContactListInput = {}) {
+  const page = Math.max(1, input.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, input.pageSize ?? 25));
+  const where = buildActivityFilters(input);
+
+  // We want to deduplicate by recruiterId. PostgreSQL DISTINCT ON is perfect for this.
+  // We'll order by recruiterId, then by event priority, then by createdAt DESC.
+  // Event Priority: REPLY_RECEIVED (1), BOUNCE (2), ACCEPTED_BY_GMAIL (3), TEMPORARY_FAILURE (4), SENDING (5), QUEUED (6), IMPORTED (7), others (8)
+
+  const prioritySql = sql`
+    CASE ${emailActivity.eventType}
+      WHEN 'REPLY_RECEIVED' THEN 1
+      WHEN 'BOUNCE' THEN 2
+      WHEN 'ACCEPTED_BY_GMAIL' THEN 3
+      WHEN 'TEMPORARY_FAILURE' THEN 4
+      WHEN 'SENDING' THEN 5
+      WHEN 'QUEUED' THEN 6
+      WHEN 'IMPORTED' THEN 7
+      ELSE 8
+    END
+  `;
+
+  // First, get the distinct most meaningful row for each recruiter
+  const distinctQuery = db
+    .selectDistinctOn([emailActivity.recruiterId], {
+      id: emailActivity.id,
+      eventType: emailActivity.eventType,
+      recruiterId: emailActivity.recruiterId,
+      gmailThreadId: emailActivity.gmailThreadId,
+      createdAt: emailActivity.createdAt,
+      recruiterName: recruiters.fullName,
+      recruiterCompany: recruiters.company,
+      recruiterEmail: recruiters.email,
+      recruiterStatus: recruiters.status,
+      hasReply: sql<boolean>`exists (select 1 from ${emailReply} where ${emailReply.recruiterId} = ${emailActivity.recruiterId})`.as('hasReply'),
+      hasBounce: sql<boolean>`exists (select 1 from ${emailBounce} where lower(${emailBounce.recipientEmail}) = lower(${recruiters.email}) or ${emailBounce.recruiterId} = ${emailActivity.recruiterId})`.as('hasBounce'),
+      totalEvents: sql<number>`(select count(*) from ${emailActivity} as ea2 where ea2.recruiter_id = ${emailActivity.recruiterId})`.as('totalEvents')
+    })
+    .from(emailActivity)
+    .innerJoin(recruiters, eq(emailActivity.recruiterId, recruiters.id))
+    .where(where)
+    .orderBy(emailActivity.recruiterId, prioritySql, desc(emailActivity.createdAt))
+    .as('distinct_activities');
+
+  // Then, select from that subquery and apply pagination
+  const [{ value: total }] = await db
+    .select({ value: count() })
+    .from(distinctQuery);
+
+  const rawRows = await db
+    .select()
+    .from(distinctQuery)
+    .orderBy(desc(distinctQuery.createdAt))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+
+  const rows = rawRows.map(row => ({
+    recruiterId: row.recruiterId as number,
+    recruiterName: row.recruiterName,
+    recruiterCompany: row.recruiterCompany,
+    recruiterEmail: row.recruiterEmail,
+    recruiterStatus: row.recruiterStatus,
+    lastEventType: row.eventType,
+    lastEventAt: row.createdAt.toISOString(),
+    gmailThreadLink: row.gmailThreadId ? `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(row.gmailThreadId)}` : null,
+    hasReply: row.hasReply,
+    hasBounce: row.hasBounce,
+    totalEvents: Number(row.totalEvents)
+  }));
+
+  return {
+    rows,
+    total,
+    page,
+    pageSize
+  };
+}
+
+export async function listRecruiterEventTimeline(recruiterId: number) {
+  const rows = await db
+    .select({
+      id: emailActivity.id,
+      eventType: emailActivity.eventType,
+      metadata: emailActivity.metadata,
+      createdAt: emailActivity.createdAt,
+      gmailThreadId: emailActivity.gmailThreadId
+    })
+    .from(emailActivity)
+    .where(eq(emailActivity.recruiterId, recruiterId))
+    .orderBy(emailActivity.createdAt);
+
+  return rows.map(row => ({
+    id: row.id,
+    eventType: row.eventType,
+    metadata: row.metadata,
+    createdAt: row.createdAt.toISOString(),
+    gmailThreadLink: row.gmailThreadId ? `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(row.gmailThreadId)}` : null
+  }));
+}
+
 function readMetadata(row: EmailActivityRow, key: string) {
   const value = row.metadata?.[key];
   return value === null || value === undefined ? "" : String(value);
@@ -326,9 +436,84 @@ export async function exportEmailActivities(input: ActivityListInput = {}) {
       Replies: row.hasReply ? "Yes" : "No"
     };
   });
+
+  const contactsInput: ContactListInput = {
+    search: input.search,
+    fromDate: input.fromDate,
+    toDate: input.toDate,
+    fromTime: input.fromTime,
+    toTime: input.toTime,
+  };
+  
+  // We need all contacts for the export (no pagination)
+  // Re-implementing the distinct query without limit/offset
+  const prioritySql = sql`
+    CASE ${emailActivity.eventType}
+      WHEN 'REPLY_RECEIVED' THEN 1
+      WHEN 'BOUNCE' THEN 2
+      WHEN 'ACCEPTED_BY_GMAIL' THEN 3
+      WHEN 'TEMPORARY_FAILURE' THEN 4
+      WHEN 'SENDING' THEN 5
+      WHEN 'QUEUED' THEN 6
+      WHEN 'IMPORTED' THEN 7
+      ELSE 8
+    END
+  `;
+  const distinctQuery = db
+    .selectDistinctOn([emailActivity.recruiterId], {
+      id: emailActivity.id,
+      eventType: emailActivity.eventType,
+      recruiterId: emailActivity.recruiterId,
+      createdAt: emailActivity.createdAt,
+      recruiterName: recruiters.fullName,
+      recruiterCompany: recruiters.company,
+      recruiterEmail: recruiters.email,
+      recruiterStatus: recruiters.status,
+      hasReply: sql<boolean>`exists (select 1 from ${emailReply} where ${emailReply.recruiterId} = ${emailActivity.recruiterId})`.as('hasReply'),
+      hasBounce: sql<boolean>`exists (select 1 from ${emailBounce} where lower(${emailBounce.recipientEmail}) = lower(${recruiters.email}) or ${emailBounce.recruiterId} = ${emailActivity.recruiterId})`.as('hasBounce'),
+      totalEvents: sql<number>`(select count(*) from ${emailActivity} as ea2 where ea2.recruiter_id = ${emailActivity.recruiterId})`.as('totalEvents')
+    })
+    .from(emailActivity)
+    .innerJoin(recruiters, eq(emailActivity.recruiterId, recruiters.id))
+    .where(where)
+    .orderBy(emailActivity.recruiterId, prioritySql, desc(emailActivity.createdAt))
+    .as('distinct_activities');
+    
+  const contactRowsRaw = await db.select().from(distinctQuery).orderBy(desc(distinctQuery.createdAt));
+  
+  const contactsSheetRows = contactRowsRaw.map(row => {
+    const timestamp = formatActivityExportTimestamp(row.createdAt);
+    return {
+      "Recruiter Name": row.recruiterName ?? "",
+      "Company": row.recruiterCompany ?? "",
+      "Email": row.recruiterEmail ?? "",
+      "Current Status": row.recruiterStatus ?? "",
+      "Last Event Date": timestamp.date,
+      "Last Event Time": timestamp.time,
+      "Replied": row.hasReply ? "Yes" : "No",
+      "Bounced": row.hasBounce ? "Yes" : "No",
+      "Total Events": Number(row.totalEvents)
+    };
+  });
+
   const workbook = XLSX.utils.book_new();
-  const worksheet = XLSX.utils.json_to_sheet(sheetRows);
-  worksheet["!cols"] = [
+  
+  const contactsWorksheet = XLSX.utils.json_to_sheet(contactsSheetRows);
+  contactsWorksheet["!cols"] = [
+    { wch: 24 }, // Name
+    { wch: 24 }, // Company
+    { wch: 32 }, // Email
+    { wch: 18 }, // Current Status
+    { wch: 16 }, // Date
+    { wch: 16 }, // Time
+    { wch: 10 }, // Replied
+    { wch: 10 }, // Bounced
+    { wch: 12 }, // Total Events
+  ];
+  XLSX.utils.book_append_sheet(workbook, contactsWorksheet, "Contacts Summary");
+  
+  const eventsWorksheet = XLSX.utils.json_to_sheet(sheetRows);
+  eventsWorksheet["!cols"] = [
     { wch: 22 },
     { wch: 24 },
     { wch: 24 },
@@ -340,7 +525,8 @@ export async function exportEmailActivities(input: ActivityListInput = {}) {
     { wch: 12 },
     { wch: 10 }
   ];
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Email Activity");
+  XLSX.utils.book_append_sheet(workbook, eventsWorksheet, "Full Event Log");
+  
   const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "buffer" }) as Buffer;
   const exportMode = input.exportMode === "withoutBounces" ? "without-bounces" : "all";
   return {

@@ -681,7 +681,7 @@ export function Dashboard() {
                       {item.state === "Sending" && <RefreshCw size={12} className="refresh-spin" style={{ marginRight: '4px' }} />}
                       {item.state}
                     </span>
-                    {item.lastError && (
+                    {item.lastError && ["Failed", "Retrying", "Paused"].includes(item.state) && (
                       <div
                         style={{
                           fontSize: '11px',
