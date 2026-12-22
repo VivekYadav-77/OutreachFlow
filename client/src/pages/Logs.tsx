@@ -1,7 +1,643 @@
 import React from "react";
-import { ChevronDown, ChevronUp, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
-import { useApi } from "../api/client";
+import {
+  AlertTriangle,
+  CalendarClock,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X
+} from "lucide-react";
+import { api, useApi } from "../api/client";
 import { Page } from "../components/Page";
+import { Spinner } from "../components/Spinner";
+import { useToast } from "../context/ToastContext";
+
+type LogLevel = "info" | "warn" | "error";
+type DeleteMode = "all" | "range";
+type RangePreset = "last1h" | "last24h" | "today" | "older7d" | "older30d" | "custom";
+
+type DateTimeRangeValues = {
+  fromDate: string;
+  fromTime: string;
+  toDate: string;
+  toTime: string;
+};
+
+type LogEntry = {
+  id: number;
+  level: LogLevel;
+  event: string;
+  message: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+};
+
+type LogsResponse = {
+  rows: LogEntry[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+};
+
+function pad2(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function formatLocalDate(date: Date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function formatLocalTime(date: Date) {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+function parseLocalDateTime(dateStr: string, timeStr: string, isEnd: boolean): Date | null {
+  if (!dateStr) return null;
+  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  let hour = isEnd ? 23 : 0;
+  let minute = isEnd ? 59 : 0;
+  if (timeStr) {
+    const timeMatch = timeStr.match(/^(\d{2}):(\d{2})$/);
+    if (!timeMatch) return null;
+    hour = Number(timeMatch[1]);
+    minute = Number(timeMatch[2]);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  }
+  const date = new Date(year, month, day, hour, minute, isEnd ? 59 : 0, isEnd ? 999 : 0);
+  if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
+function validateRangeValues(values: DateTimeRangeValues, requireAtLeastOne: boolean): string | null {
+  if (values.fromTime && !values.fromDate) {
+    return "Select a From date before specifying a From time.";
+  }
+  if (values.toTime && !values.toDate) {
+    return "Select a To date before specifying a To time.";
+  }
+  if (requireAtLeastOne && !values.fromDate && !values.toDate) {
+    return "Select at least a From date or a To date to delete by range.";
+  }
+  const from = values.fromDate ? parseLocalDateTime(values.fromDate, values.fromTime, false) : null;
+  const to = values.toDate ? parseLocalDateTime(values.toDate, values.toTime, true) : null;
+  if (values.fromDate && !from) {
+    return "From date or time is invalid.";
+  }
+  if (values.toDate && !to) {
+    return "To date or time is invalid.";
+  }
+  if (from && to && from > to) {
+    return "From date/time cannot be after To date/time.";
+  }
+  return null;
+}
+
+function getPresetRange(preset: Exclude<RangePreset, "custom">): DateTimeRangeValues {
+  const now = new Date();
+  switch (preset) {
+    case "last1h": {
+      const from = new Date(now.getTime() - 60 * 60 * 1000);
+      return {
+        fromDate: formatLocalDate(from),
+        fromTime: formatLocalTime(from),
+        toDate: formatLocalDate(now),
+        toTime: formatLocalTime(now)
+      };
+    }
+    case "last24h": {
+      const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      return {
+        fromDate: formatLocalDate(from),
+        fromTime: formatLocalTime(from),
+        toDate: formatLocalDate(now),
+        toTime: formatLocalTime(now)
+      };
+    }
+    case "today": {
+      const today = formatLocalDate(now);
+      return {
+        fromDate: today,
+        fromTime: "00:00",
+        toDate: today,
+        toTime: "23:59"
+      };
+    }
+    case "older7d": {
+      const cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      return {
+        fromDate: "",
+        fromTime: "",
+        toDate: formatLocalDate(cutoff),
+        toTime: formatLocalTime(cutoff)
+      };
+    }
+    case "older30d": {
+      const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      return {
+        fromDate: "",
+        fromTime: "",
+        toDate: formatLocalDate(cutoff),
+        toTime: formatLocalTime(cutoff)
+      };
+    }
+  }
+}
+
+function buildRangeDescription(values: DateTimeRangeValues): string {
+  const fromLabel = values.fromDate
+    ? `${values.fromDate}${values.fromTime ? ` ${values.fromTime}` : " 00:00"}`
+    : null;
+  const toLabel = values.toDate
+    ? `${values.toDate}${values.toTime ? ` ${values.toTime}` : " 23:59"}`
+    : null;
+  if (fromLabel && toLabel) return `From ${fromLabel} to ${toLabel}`;
+  if (fromLabel) return `From ${fromLabel} onward`;
+  if (toLabel) return `On or before ${toLabel}`;
+  return "No date range selected";
+}
+
+const PRESET_OPTIONS: Array<{ id: Exclude<RangePreset, "custom">; label: string }> = [
+  { id: "last1h", label: "Last 1 hour" },
+  { id: "last24h", label: "Last 24 hours" },
+  { id: "today", label: "Today" },
+  { id: "older7d", label: "Older than 7 days" },
+  { id: "older30d", label: "Older than 30 days" }
+];
+
+function DeleteLogsModal({
+  isOpen,
+  initialRange,
+  initialLevel,
+  initialSearch,
+  onClose,
+  onDeleted
+}: {
+  isOpen: boolean;
+  initialRange: DateTimeRangeValues;
+  initialLevel: string;
+  initialSearch: string;
+  onClose: () => void;
+  onDeleted: (deletedCount: number) => void;
+}) {
+  const [mode, setMode] = React.useState<DeleteMode>("range");
+  const [range, setRange] = React.useState<DateTimeRangeValues>(initialRange);
+  const [preset, setPreset] = React.useState<RangePreset>("custom");
+  const [filterLevel, setFilterLevel] = React.useState(initialLevel);
+  const [filterSearch, setFilterSearch] = React.useState(initialSearch);
+  const [confirmAllChecked, setConfirmAllChecked] = React.useState(false);
+  const [previewCount, setPreviewCount] = React.useState<number | null>(null);
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [previewError, setPreviewError] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
+  const toast = useToast();
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    setMode("range");
+    setRange(initialRange);
+    setPreset("custom");
+    setFilterLevel(initialLevel);
+    setFilterSearch(initialSearch);
+    setConfirmAllChecked(false);
+    setPreviewCount(null);
+    setPreviewError("");
+  }, [isOpen, initialRange, initialLevel, initialSearch]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !deleting) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, deleting, onClose]);
+
+  const validationError = React.useMemo(() => {
+    if (mode === "all") return null;
+    return validateRangeValues(range, true);
+  }, [mode, range]);
+
+  const requestPayload = React.useMemo(() => {
+    const payload: Record<string, string> = { mode };
+    if (filterLevel) payload.level = filterLevel;
+    if (filterSearch.trim()) payload.search = filterSearch.trim();
+    if (mode === "range") {
+      if (range.fromDate) payload.fromDate = range.fromDate;
+      if (range.fromTime && range.fromDate) payload.fromTime = range.fromTime;
+      if (range.toDate) payload.toDate = range.toDate;
+      if (range.toTime && range.toDate) payload.toTime = range.toTime;
+    }
+    return payload;
+  }, [mode, filterLevel, filterSearch, range]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    if (validationError) {
+      setPreviewCount(null);
+      setPreviewError("");
+      setPreviewLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError("");
+
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams(requestPayload);
+      api<{ count: number }>(`/api/logs/delete-preview?${params.toString()}`)
+        .then((res) => {
+          if (!cancelled) {
+            setPreviewCount(res.count);
+          }
+        })
+        .catch((err: Error) => {
+          if (!cancelled) {
+            setPreviewCount(null);
+            setPreviewError(err.message);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setPreviewLoading(false);
+          }
+        });
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, validationError, requestPayload]);
+
+  if (!isOpen) return null;
+
+  const applyPreset = (nextPreset: Exclude<RangePreset, "custom">) => {
+    setPreset(nextPreset);
+    setRange(getPresetRange(nextPreset));
+  };
+
+  const updateRangeField = (field: keyof DateTimeRangeValues, value: string) => {
+    setPreset("custom");
+    setRange((prev) => {
+      const next = { ...prev, [field]: value };
+      if (field === "fromDate" && !value) next.fromTime = "";
+      if (field === "toDate" && !value) next.toTime = "";
+      return next;
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (validationError || previewLoading || previewCount === null || previewCount === 0) return;
+    if (mode === "all" && !confirmAllChecked) return;
+
+    setDeleting(true);
+    try {
+      const result = await api<{ deletedCount: number; mode: DeleteMode }>("/api/logs", {
+        method: "DELETE",
+        body: JSON.stringify(requestPayload)
+      });
+      if (result.deletedCount === 0) {
+        toast.info("No matching logs were found to delete.");
+      } else {
+        toast.success(`Deleted ${result.deletedCount} log ${result.deletedCount === 1 ? "entry" : "entries"}.`);
+      }
+      onDeleted(result.deletedCount);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete logs");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const hasNarrowFilters = filterLevel !== "" || filterSearch.trim() !== "";
+  const canSubmit =
+    !deleting &&
+    !previewLoading &&
+    !validationError &&
+    !previewError &&
+    previewCount !== null &&
+    previewCount > 0 &&
+    (mode !== "all" || confirmAllChecked);
+
+  const deleteButtonLabel = (() => {
+    if (deleting) return "Deleting...";
+    if (previewCount !== null && previewCount > 0) {
+      return mode === "all" && !hasNarrowFilters
+        ? `Delete All (${previewCount})`
+        : `Delete ${previewCount} ${previewCount === 1 ? "Log" : "Logs"}`;
+    }
+    return mode === "all" && !hasNarrowFilters ? "Delete All Logs" : "Delete Matching Logs";
+  })();
+
+  return (
+    <div className="modal-overlay" onClick={() => !deleting && onClose()}>
+      <div
+        className="modal-content logs-delete-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-logs-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div className="modal-title-wrapper">
+            <div className="modal-icon-destructive">
+              <Trash2 size={20} />
+            </div>
+            <div>
+              <h3 id="delete-logs-title" className="modal-title">Delete Logs</h3>
+              <p className="logs-delete-subtitle">Permanently remove log records from the database</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            disabled={deleting}
+            aria-label="Close delete logs dialog"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="modal-body logs-delete-body">
+          <div className="logs-delete-modes" role="radiogroup" aria-label="Deletion mode">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === "range"}
+              className={`logs-delete-mode-card ${mode === "range" ? "active" : ""}`}
+              onClick={() => setMode("range")}
+              disabled={deleting}
+            >
+              <CalendarClock size={18} />
+              <div>
+                <strong>Date &amp; Time Range</strong>
+                <span>Delete logs within a specific window or before/after a timestamp</span>
+              </div>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === "all"}
+              className={`logs-delete-mode-card danger ${mode === "all" ? "active" : ""}`}
+              onClick={() => {
+                setMode("all");
+                setConfirmAllChecked(false);
+              }}
+              disabled={deleting}
+            >
+              <AlertTriangle size={18} />
+              <div>
+                <strong>Delete All Logs</strong>
+                <span>Clear every log entry{hasNarrowFilters ? " matching the filters below" : ""}</span>
+              </div>
+            </button>
+          </div>
+
+          {mode === "range" ? (
+            <div className="logs-delete-section">
+              <div className="logs-delete-section-header">
+                <span className="logs-delete-label">Quick presets</span>
+              </div>
+              <div className="logs-preset-chips">
+                {PRESET_OPTIONS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`logs-preset-chip ${preset === item.id ? "active" : ""}`}
+                    onClick={() => applyPreset(item.id)}
+                    disabled={deleting}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="logs-range-grid">
+                <div className="logs-range-group">
+                  <div className="logs-range-group-header">
+                    <span>From (Start)</span>
+                    {(range.fromDate || range.fromTime) && (
+                      <button
+                        type="button"
+                        className="logs-link-btn"
+                        onClick={() => {
+                          updateRangeField("fromDate", "");
+                        }}
+                        disabled={deleting}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div className="logs-range-inputs">
+                    <label>
+                      <span>Date</span>
+                      <input
+                        type="date"
+                        value={range.fromDate}
+                        onChange={(e) => updateRangeField("fromDate", e.target.value)}
+                        disabled={deleting}
+                      />
+                    </label>
+                    <label>
+                      <span>Time (optional)</span>
+                      <input
+                        type="time"
+                        value={range.fromTime}
+                        onChange={(e) => updateRangeField("fromTime", e.target.value)}
+                        disabled={deleting || !range.fromDate}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="logs-range-group">
+                  <div className="logs-range-group-header">
+                    <span>To (End)</span>
+                    {(range.toDate || range.toTime) && (
+                      <button
+                        type="button"
+                        className="logs-link-btn"
+                        onClick={() => {
+                          updateRangeField("toDate", "");
+                        }}
+                        disabled={deleting}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div className="logs-range-inputs">
+                    <label>
+                      <span>Date</span>
+                      <input
+                        type="date"
+                        value={range.toDate}
+                        onChange={(e) => updateRangeField("toDate", e.target.value)}
+                        disabled={deleting}
+                      />
+                    </label>
+                    <label>
+                      <span>Time (optional)</span>
+                      <input
+                        type="time"
+                        value={range.toTime}
+                        onChange={(e) => updateRangeField("toTime", e.target.value)}
+                        disabled={deleting || !range.toDate}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <p className="logs-helper-text">
+                Leave <strong>From</strong> empty to delete everything up to <strong>To</strong>, or leave <strong>To</strong> empty to delete from <strong>From</strong> onward. Omitted times default to <code>00:00</code> (start) and <code>23:59</code> (end).
+              </p>
+            </div>
+          ) : (
+            <div className="logs-delete-warning-box">
+              <AlertTriangle size={18} />
+              <div>
+                <strong>
+                  {hasNarrowFilters
+                    ? "All logs matching the optional filters below will be permanently deleted."
+                    : "Every log entry in the database will be permanently deleted."}
+                </strong>
+                <span>This action cannot be undone. Application data such as recruiters, campaigns, and email activity are not affected.</span>
+              </div>
+            </div>
+          )}
+
+          <div className="logs-delete-section">
+            <div className="logs-delete-section-header">
+              <span className="logs-delete-label">Optional filters</span>
+              {hasNarrowFilters && (
+                <button
+                  type="button"
+                  className="logs-link-btn"
+                  onClick={() => {
+                    setFilterLevel("");
+                    setFilterSearch("");
+                  }}
+                  disabled={deleting}
+                >
+                  Clear optional filters
+                </button>
+              )}
+            </div>
+            <div className="logs-optional-filters">
+              <label>
+                <span>Level</span>
+                <select
+                  value={filterLevel}
+                  onChange={(e) => setFilterLevel(e.target.value)}
+                  disabled={deleting}
+                >
+                  <option value="">All Levels</option>
+                  <option value="info">Info</option>
+                  <option value="warn">Warn</option>
+                  <option value="error">Error</option>
+                </select>
+              </label>
+              <label>
+                <span>Event or message contains</span>
+                <input
+                  placeholder="Optional search term..."
+                  value={filterSearch}
+                  onChange={(e) => setFilterSearch(e.target.value)}
+                  disabled={deleting}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div
+            className={`logs-delete-preview ${
+              validationError || previewError
+                ? "is-error"
+                : previewCount && previewCount > 0
+                  ? "is-danger"
+                  : ""
+            }`}
+          >
+            {validationError ? (
+              <span>{validationError}</span>
+            ) : previewError ? (
+              <span>Could not calculate matching logs: {previewError}</span>
+            ) : previewLoading ? (
+              <span className="logs-preview-loading">
+                <Spinner size={14} /> Calculating matching logs...
+              </span>
+            ) : previewCount === 0 ? (
+              <span>No logs match this deletion criteria.</span>
+            ) : previewCount !== null ? (
+              <div className="logs-preview-summary">
+                <strong>
+                  {previewCount} log {previewCount === 1 ? "entry" : "entries"} will be permanently deleted.
+                </strong>
+                <span>
+                  {mode === "range" ? buildRangeDescription(range) : "All time"}
+                  {filterLevel ? ` · Level: ${filterLevel}` : ""}
+                  {filterSearch.trim() ? ` · Search: "${filterSearch.trim()}"` : ""}
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {mode === "all" && (
+            <label className="logs-confirm-checkbox">
+              <input
+                type="checkbox"
+                checked={confirmAllChecked}
+                onChange={(e) => setConfirmAllChecked(e.target.checked)}
+                disabled={deleting}
+              />
+              <span>
+                I understand this will permanently delete{" "}
+                {previewCount !== null ? `${previewCount} ` : "all matching "}
+                {previewCount === 1 ? "log entry" : "log entries"} and cannot be undone.
+              </span>
+            </label>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onClose}
+            disabled={deleting}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={handleConfirmDelete}
+            disabled={!canSubmit}
+          >
+            {deleting ? <Spinner size={14} /> : <Trash2 size={16} />}
+            {deleteButtonLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Logs() {
   const [page, setPage] = React.useState(1);
@@ -9,8 +645,13 @@ export function Logs() {
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [level, setLevel] = React.useState("");
+  const [fromDate, setFromDate] = React.useState("");
+  const [fromTime, setFromTime] = React.useState("");
+  const [toDate, setToDate] = React.useState("");
+  const [toTime, setToTime] = React.useState("");
   const [refresh, setRefresh] = React.useState(0);
   const [expandedRows, setExpandedRows] = React.useState<Record<number, boolean>>({});
+  const [deleteModalOpen, setDeleteModalOpen] = React.useState(false);
 
   React.useEffect(() => {
     const handler = setTimeout(() => {
@@ -20,26 +661,32 @@ export function Logs() {
     return () => clearTimeout(handler);
   }, [search]);
 
-  const queryParams = new URLSearchParams();
-  queryParams.append("page", String(page));
-  queryParams.append("limit", String(limit));
-  if (debouncedSearch) queryParams.append("search", debouncedSearch);
-  if (level) queryParams.append("level", level);
+  const filterRangeValues = React.useMemo<DateTimeRangeValues>(
+    () => ({ fromDate, fromTime, toDate, toTime }),
+    [fromDate, fromTime, toDate, toTime]
+  );
 
-  const { data, error, loading } = useApi<{
-    rows: Array<{
-      id: number;
-      level: "info" | "warn" | "error";
-      event: string;
-      message: string;
-      metadata: Record<string, unknown>;
-      createdAt: string;
-    }>;
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  }>(`/api/logs?${queryParams.toString()}`, refresh);
+  const rangeValidationError = React.useMemo(
+    () => validateRangeValues(filterRangeValues, false),
+    [filterRangeValues]
+  );
+
+  const queryParams = React.useMemo(() => {
+    const params = new URLSearchParams();
+    params.append("page", String(page));
+    params.append("limit", String(limit));
+    if (debouncedSearch) params.append("search", debouncedSearch);
+    if (level) params.append("level", level);
+    if (!rangeValidationError) {
+      if (fromDate) params.append("fromDate", fromDate);
+      if (fromTime && fromDate) params.append("fromTime", fromTime);
+      if (toDate) params.append("toDate", toDate);
+      if (toTime && toDate) params.append("toTime", toTime);
+    }
+    return params.toString();
+  }, [page, limit, debouncedSearch, level, fromDate, fromTime, toDate, toTime, rangeValidationError]);
+
+  const { data, error, loading } = useApi<LogsResponse>(`/api/logs?${queryParams}`, refresh);
 
   const toggleRow = (id: number, hasMetadata: boolean) => {
     if (!hasMetadata) return;
@@ -55,11 +702,36 @@ export function Logs() {
 
   const handleClearFilters = () => {
     setSearch("");
+    setDebouncedSearch("");
     setLevel("");
+    setFromDate("");
+    setFromTime("");
+    setToDate("");
+    setToTime("");
     setPage(1);
   };
 
-  const hasFiltersActive = search !== "" || level !== "";
+  const handleFromDateChange = (value: string) => {
+    setFromDate(value);
+    if (!value) setFromTime("");
+    setPage(1);
+  };
+
+  const handleToDateChange = (value: string) => {
+    setToDate(value);
+    if (!value) setToTime("");
+    setPage(1);
+  };
+
+  const handleDeleted = () => {
+    setDeleteModalOpen(false);
+    setExpandedRows({});
+    setPage(1);
+    setRefresh((prev) => prev + 1);
+  };
+
+  const hasFiltersActive =
+    search !== "" || level !== "" || fromDate !== "" || fromTime !== "" || toDate !== "" || toTime !== "";
   const logsList = data?.rows ?? [];
   const total = data?.total ?? 0;
   const totalPages = data?.totalPages ?? 0;
@@ -106,10 +778,22 @@ export function Logs() {
           <RefreshCw size={16} className={loading ? "refresh-spin" : ""} />
         </button>
       }
+      actions={
+        <button
+          type="button"
+          className="danger-button"
+          onClick={() => setDeleteModalOpen(true)}
+          disabled={!loading && !hasFiltersActive && total === 0}
+          title={!hasFiltersActive && total === 0 ? "No logs available to delete" : "Delete logs by filter or delete all"}
+        >
+          <Trash2 size={16} />
+          Delete Logs
+        </button>
+      }
     >
       <section className="panel" style={{ overflow: "visible" }}>
-        <div className="toolbar" style={{ justifyContent: "space-between" }}>
-          <div style={{ display: "flex", gap: "10px", flex: 1, minWidth: "280px" }}>
+        <div className="toolbar" style={{ justifyContent: "space-between", marginBottom: "12px" }}>
+          <div style={{ display: "flex", gap: "10px", flex: 1, minWidth: "280px", flexWrap: "wrap" }}>
             <div style={{ position: "relative", flex: 1, maxWidth: "340px" }}>
               <input
                 placeholder="Search event or message..."
@@ -123,7 +807,7 @@ export function Logs() {
             </div>
             <select
               value={level}
-              onChange={(e) => setLevel(e.target.value)}
+              onChange={(e) => { setLevel(e.target.value); setPage(1); }}
               style={{ maxWidth: "160px" }}
             >
               <option value="">All Levels</option>
@@ -131,16 +815,6 @@ export function Logs() {
               <option value="warn">Warn</option>
               <option value="error">Error</option>
             </select>
-            {hasFiltersActive && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={handleClearFilters}
-                style={{ minHeight: "40px" }}
-              >
-                Clear Filters
-              </button>
-            )}
           </div>
           <div>
             <select
@@ -155,6 +829,48 @@ export function Logs() {
             </select>
           </div>
         </div>
+
+        <div className="activity-filter-bar" style={{ marginBottom: 0 }}>
+          <label>
+            <span>From date</span>
+            <input type="date" value={fromDate} onChange={(e) => handleFromDateChange(e.target.value)} />
+          </label>
+          <label>
+            <span>From time</span>
+            <input
+              type="time"
+              value={fromTime}
+              onChange={(e) => { setFromTime(e.target.value); setPage(1); }}
+              disabled={!fromDate}
+            />
+          </label>
+          <label>
+            <span>To date</span>
+            <input type="date" value={toDate} onChange={(e) => handleToDateChange(e.target.value)} />
+          </label>
+          <label>
+            <span>To time</span>
+            <input
+              type="time"
+              value={toTime}
+              onChange={(e) => { setToTime(e.target.value); setPage(1); }}
+              disabled={!toDate}
+            />
+          </label>
+          <div className="activity-filter-actions">
+            {hasFiltersActive && (
+              <button type="button" className="secondary" onClick={handleClearFilters}>
+                Clear filters
+              </button>
+            )}
+          </div>
+        </div>
+
+        {rangeValidationError && (
+          <p className="error" style={{ margin: "12px 0 0", fontSize: "13px" }}>
+            {rangeValidationError}
+          </p>
+        )}
       </section>
 
       {error && <p className="error" style={{ marginBottom: "18px" }}>{error}</p>}
@@ -286,6 +1002,15 @@ export function Logs() {
           </div>
         </div>
       )}
+
+      <DeleteLogsModal
+        isOpen={deleteModalOpen}
+        initialRange={filterRangeValues}
+        initialLevel={level}
+        initialSearch={debouncedSearch}
+        onClose={() => setDeleteModalOpen(false)}
+        onDeleted={handleDeleted}
+      />
     </Page>
   );
 }
