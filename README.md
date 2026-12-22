@@ -6,6 +6,14 @@
 
 > A production-minded, single-user local application for legitimate personalized email outreach through the **official Gmail API**. Manage recruiter contacts, compose rich-text emails, run automated sending campaigns, and generate AI-powered cover letters — all from your own machine, using your own Gmail account.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/statistics-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/statistics-light.jpg" />
+    <img alt="Outreach Flow Statistics Dashboard" src="./docs/assets/statistics-light.jpg" width="100%" />
+  </picture>
+</p>
+
 ---
 
 ## Table of Contents
@@ -525,7 +533,7 @@ Upload a PDF of your resume and let **Google Gemini AI** write a personalized co
 
 ### Statistics
 
-Interactive charts (line + bar) showing your daily send and failure history over time. Helps you track campaign performance.
+Real-time analytics dashboard featuring KPI cards, interactive `7D / 14D / 30D` outreach activity area charts (Sent, Replies, Failed, Bounces), daily quota usage tracking, deliverability & engagement rates, and a pipeline breakdown donut chart.
 
 ### Logs
 
