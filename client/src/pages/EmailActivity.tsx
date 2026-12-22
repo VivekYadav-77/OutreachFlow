@@ -1,6 +1,7 @@
 import React from "react";
 import { AlertTriangle, Download, ExternalLink, Inbox, MailCheck, RefreshCw, Reply, Search, X, CheckCircle2, Clock, Send, MessageSquare, SkipForward, ChevronRight, ChevronDown } from "lucide-react";
 import { API_URL, api, useApi } from "../api/client";
+import { DateInput, TimeInput } from "../components/DateTimeInputs";
 import { Page } from "../components/Page";
 import { Spinner } from "../components/Spinner";
 import { StatCard } from "../components/StatCard";
@@ -516,19 +517,45 @@ export function EmailActivity() {
         <div className="activity-filter-bar">
           <label>
             <span>From date</span>
-            <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+            <DateInput
+              value={fromDate}
+              onChange={(value) => {
+                setFromDate(value);
+                if (!value) setFromTime("");
+              }}
+              ariaLabel="From date"
+            />
           </label>
           <label>
             <span>From time</span>
-            <input type="time" value={fromTime} onChange={(event) => setFromTime(event.target.value)} disabled={!fromDate} />
+            <TimeInput
+              value={fromTime}
+              onChange={setFromTime}
+              disabled={!fromDate}
+              title={!fromDate ? "Select a From date first" : undefined}
+              ariaLabel="From time"
+            />
           </label>
           <label>
             <span>To date</span>
-            <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+            <DateInput
+              value={toDate}
+              onChange={(value) => {
+                setToDate(value);
+                if (!value) setToTime("");
+              }}
+              ariaLabel="To date"
+            />
           </label>
           <label>
             <span>To time</span>
-            <input type="time" value={toTime} onChange={(event) => setToTime(event.target.value)} disabled={!toDate} />
+            <TimeInput
+              value={toTime}
+              onChange={setToTime}
+              disabled={!toDate}
+              title={!toDate ? "Select a To date first" : undefined}
+              ariaLabel="To time"
+            />
           </label>
           <div className="activity-filter-actions">
             <button type="button" className="secondary" onClick={clearFilters}>

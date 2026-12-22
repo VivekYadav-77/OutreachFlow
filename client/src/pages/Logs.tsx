@@ -11,6 +11,7 @@ import {
   X
 } from "lucide-react";
 import { api, useApi } from "../api/client";
+import { DateInput, TimeInput } from "../components/DateTimeInputs";
 import { Page } from "../components/Page";
 import { Spinner } from "../components/Spinner";
 import { useToast } from "../context/ToastContext";
@@ -216,7 +217,7 @@ function DeleteLogsModal({
   React.useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !deleting) {
+      if (event.key === "Escape" && !event.defaultPrevented && !deleting) {
         onClose();
       }
     };
@@ -446,20 +447,21 @@ function DeleteLogsModal({
                   <div className="logs-range-inputs">
                     <label>
                       <span>Date</span>
-                      <input
-                        type="date"
+                      <DateInput
                         value={range.fromDate}
-                        onChange={(e) => updateRangeField("fromDate", e.target.value)}
+                        onChange={(val) => updateRangeField("fromDate", val)}
                         disabled={deleting}
+                        ariaLabel="Delete range start date"
                       />
                     </label>
                     <label>
                       <span>Time (optional)</span>
-                      <input
-                        type="time"
+                      <TimeInput
                         value={range.fromTime}
-                        onChange={(e) => updateRangeField("fromTime", e.target.value)}
+                        onChange={(val) => updateRangeField("fromTime", val)}
                         disabled={deleting || !range.fromDate}
+                        title={!range.fromDate ? "Select a start date first" : undefined}
+                        ariaLabel="Delete range start time"
                       />
                     </label>
                   </div>
@@ -484,20 +486,21 @@ function DeleteLogsModal({
                   <div className="logs-range-inputs">
                     <label>
                       <span>Date</span>
-                      <input
-                        type="date"
+                      <DateInput
                         value={range.toDate}
-                        onChange={(e) => updateRangeField("toDate", e.target.value)}
+                        onChange={(val) => updateRangeField("toDate", val)}
                         disabled={deleting}
+                        ariaLabel="Delete range end date"
                       />
                     </label>
                     <label>
                       <span>Time (optional)</span>
-                      <input
-                        type="time"
+                      <TimeInput
                         value={range.toTime}
-                        onChange={(e) => updateRangeField("toTime", e.target.value)}
+                        onChange={(val) => updateRangeField("toTime", val)}
                         disabled={deleting || !range.toDate}
+                        title={!range.toDate ? "Select an end date first" : undefined}
+                        ariaLabel="Delete range end time"
                       />
                     </label>
                   </div>
@@ -833,28 +836,38 @@ export function Logs() {
         <div className="activity-filter-bar" style={{ marginBottom: 0 }}>
           <label>
             <span>From date</span>
-            <input type="date" value={fromDate} onChange={(e) => handleFromDateChange(e.target.value)} />
+            <DateInput
+              value={fromDate}
+              onChange={handleFromDateChange}
+              ariaLabel="From date"
+            />
           </label>
           <label>
             <span>From time</span>
-            <input
-              type="time"
+            <TimeInput
               value={fromTime}
-              onChange={(e) => { setFromTime(e.target.value); setPage(1); }}
+              onChange={(val) => { setFromTime(val); setPage(1); }}
               disabled={!fromDate}
+              title={!fromDate ? "Select a From date first" : undefined}
+              ariaLabel="From time"
             />
           </label>
           <label>
             <span>To date</span>
-            <input type="date" value={toDate} onChange={(e) => handleToDateChange(e.target.value)} />
+            <DateInput
+              value={toDate}
+              onChange={handleToDateChange}
+              ariaLabel="To date"
+            />
           </label>
           <label>
             <span>To time</span>
-            <input
-              type="time"
+            <TimeInput
               value={toTime}
-              onChange={(e) => { setToTime(e.target.value); setPage(1); }}
+              onChange={(val) => { setToTime(val); setPage(1); }}
               disabled={!toDate}
+              title={!toDate ? "Select a To date first" : undefined}
+              ariaLabel="To time"
             />
           </label>
           <div className="activity-filter-actions">
