@@ -34,20 +34,46 @@ export type QueueItem = {
   recruiterEmail: string | null;
 };
 
+export type DailyHistoryPoint = {
+  date: string;
+  sent: number;
+  failed: number;
+  replies: number;
+  bounces: number;
+  avgSendTimeMs: number;
+};
+
+export type StatusBreakdownItem = {
+  key: "sent" | "replied" | "pending" | "queued" | "failed" | "invalid" | "skipped" | string;
+  label: string;
+  count: number;
+};
+
 export type Stats = {
   todaySent: number;
+  todayFailed?: number;
+  yesterdaySent?: number;
+  yesterdayFailed?: number;
+  totalRecruiters?: number;
   totalSent: number;
+  repliedRecruiters?: number;
   pending: number;
   failed: number;
+  skipped?: number;
   retries: number;
   replies: number;
   bounces: number;
+  importedEmails?: number;
   temporaryFailures: number;
   invalidAddresses: number;
   queuedRecruiters: number;
   successRate: number;
+  replyRate?: number;
+  bounceRate?: number;
+  failureRate?: number;
   averageSendTimeMs: number;
   remainingRecruiters: number;
+  daysRemaining?: number;
   estimatedCompletionDate: string | null;
   workerStatus: "running" | "paused" | "stopped" | "completed" | "completed_with_failures" | string;
   authStatus?: AuthStatus;
@@ -56,6 +82,8 @@ export type Stats = {
   autoResumeOnNewDay: boolean;
   queue: Record<string, number>;
   queueItems?: QueueItem[];
+  dailyHistory?: DailyHistoryPoint[];
+  statusBreakdown?: StatusBreakdownItem[];
 };
 
 export type Recruiter = {

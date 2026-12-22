@@ -1,7 +1,6 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { LogOut, RefreshCw } from "lucide-react";
-import { useApi, api } from "../api/client";
-import { API_URL } from "../api/client";
+import { useApi, api, API_URL } from "../api/client";
 import type { AuthStatus } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
 import { useToast } from "../context/ToastContext";
@@ -14,7 +13,7 @@ const STATUS_LABELS: Record<AuthStatus["status"], string> = {
   ERROR: "Error"
 };
 
-export function GoogleAuthStatus() {
+export function GoogleAuthStatus({ compact = false }: { compact?: boolean }) {
   const { data, loading, mutate } = useApi<AuthStatus>("/api/auth/status");
   const toast = useToast();
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState(false);
@@ -40,40 +39,54 @@ export function GoogleAuthStatus() {
 
   if (data?.status === "CONNECTED" && data.readScopeGranted === false) {
     return (
-      <div className="auth-status auth-status-action" title="Reconnect Google to grant Gmail read access">
+      <div
+        className={`auth-status auth-status-action ${compact ? "auth-status-compact" : ""}`}
+        title="Reconnect Google to grant Gmail read access"
+      >
         <span className="email">{data.emailAddress ?? "Connected"}</span>
-        <span className="badge auth-required">Read access needed</span>
-        <a className="button secondary" href={`${API_URL}/api/auth/google`}>
-          Reconnect Google
-        </a>
+        <span className="badge auth-auth_required">Read access needed</span>
+        {!compact && (
+          <a className="button secondary" href={`${API_URL}/api/auth/google`}>
+            Reconnect Google
+          </a>
+        )}
       </div>
     );
   }
 
   if (data?.status === "CONNECTED") {
+    if (compact) {
+      return (
+        <div className="auth-status auth-status-compact" title={data.emailAddress || "Connected"}>
+          <span className="email">{data.emailAddress ?? "Connected"}</span>
+          <span className="badge success">Active</span>
+        </div>
+      );
+    }
+
     return (
       <>
         <div className="auth-status" title={data.emailAddress || "Connected"}>
           <span className="email">{data.emailAddress ?? "Connected"}</span>
           <span className="badge success">Active</span>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "12px" }}>
-          <button 
-            className="button secondary" 
-            onClick={() => setIsSwitchModalOpen(true)} 
-            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "0.85rem", padding: "6px" }}
+        <div className="auth-status-actions">
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setIsSwitchModalOpen(true)}
           >
             <RefreshCw size={14} /> Switch Account
           </button>
-          <button 
-            className="button danger" 
-            onClick={() => setIsDisconnectModalOpen(true)} 
-            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "0.85rem", padding: "6px" }}
+          <button
+            type="button"
+            className="button danger-button"
+            onClick={() => setIsDisconnectModalOpen(true)}
           >
             <LogOut size={14} /> Disconnect
           </button>
         </div>
-        
+
         <ConfirmModal
           isOpen={isSwitchModalOpen}
           title="Switch Google Account"
@@ -99,12 +112,20 @@ export function GoogleAuthStatus() {
     );
   }
 
+  const statusKey = (data?.status ?? "DISCONNECTED").toLowerCase();
   return (
-    <div className="auth-status auth-status-action" title={data?.lastAuthFailureReason ?? STATUS_LABELS[data?.status ?? "DISCONNECTED"]}>
-      <span className={`badge auth-${(data?.status ?? "DISCONNECTED").toLowerCase()}`}>
+    <div
+      className={`auth-status auth-status-action ${compact ? "auth-status-compact" : ""}`}
+      title={data?.lastAuthFailureReason ?? STATUS_LABELS[data?.status ?? "DISCONNECTED"]}
+    >
+      <span className={`badge auth-${statusKey}`}>
         {STATUS_LABELS[data?.status ?? "DISCONNECTED"]}
       </span>
-      <a className="button secondary" href={`${API_URL}/api/auth/google`}>
+      <a
+        className="button secondary"
+        style={compact ? { minHeight: 28, padding: "0 10px", fontSize: 12 } : undefined}
+        href={`${API_URL}/api/auth/google`}
+      >
         {data?.status === "AUTH_REQUIRED" ? "Reconnect Google" : "Connect Google"}
       </a>
     </div>

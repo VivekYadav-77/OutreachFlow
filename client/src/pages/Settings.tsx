@@ -213,7 +213,7 @@ function SettingOptionModal({ isOpen, onClose, settingKey, currentValue, onConfi
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '550px' }}>
+      <div className="modal-content modal-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>Select {meta.title}</h2>
           <button className="modal-close" onClick={onClose}><X size={24} /></button>
@@ -318,7 +318,7 @@ function SafeSendingGuidelinesModal({ isOpen, onClose, settings }: { isOpen: boo
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-content modal-lg" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>Google Safe Sending Guidelines</h2>
           <button className="modal-close" onClick={onClose}><X size={24} /></button>
@@ -375,7 +375,7 @@ function SafeSendingGuidelinesModal({ isOpen, onClose, settings }: { isOpen: boo
                 </span>
               </div>
               {!isSafe && (
-                <p className="note-text" style={{ color: '#b45309', marginTop: '8px' }}>
+                <p className="note-text" style={{ color: 'var(--warning-text)', marginTop: '8px' }}>
                   Recommendations: Keep Daily Limit &le;100 and Delay &ge;45 seconds.
                 </p>
               )}
@@ -406,7 +406,7 @@ function DailyLimitBehaviorInfoModal({ isOpen, onClose }: { isOpen: boolean; onC
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '550px' }}>
+      <div className="modal-content modal-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>Daily Limit Behavior</h2>
           <button className="modal-close" onClick={onClose}><X size={24} /></button>
@@ -555,7 +555,7 @@ export function SettingsPage() {
   const safety = getSafetyLevel();
 
   return (
-    <Page title="Campaign Settings" actions={<GoogleAuthStatus />}>
+    <Page title="Campaign Settings" actions={<GoogleAuthStatus compact />}>
       <SafeSendingGuidelinesModal isOpen={isGuidelinesOpen} onClose={() => setIsGuidelinesOpen(false)} settings={data} />
       <DailyLimitBehaviorInfoModal isOpen={isBehaviorInfoOpen} onClose={() => setIsBehaviorInfoOpen(false)} />
 
@@ -649,27 +649,27 @@ export function SettingsPage() {
             ))}
           </div>
 
-          <div style={{ marginTop: '24px', borderTop: '1px solid var(--border-color)', paddingTop: '20px' }}>
+          <div style={{ marginTop: '24px', borderTop: '1px solid var(--border-light)', paddingTop: '20px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '15px' }}>When Daily Email Limit is Reached</h3>
-              <button 
-                type="button" 
-                style={{ padding: '4px', color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center' }} 
+              <button
+                type="button"
+                className="header-icon-btn"
+                style={{ marginLeft: 0, width: 28, height: 28, minHeight: 28 }}
                 onClick={() => setIsBehaviorInfoOpen(true)}
                 title="Learn more about this setting"
               >
-                <Info size={16} />
+                <Info size={14} />
               </button>
             </div>
-            
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <label className={`preset-card ${form.autoResumeOnNewDay ? 'active' : ''}`} style={{ textAlign: 'left', padding: '16px', cursor: 'pointer', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                <input 
-                  type="radio" 
+              <label className={`radio-option-card ${form.autoResumeOnNewDay ? 'active' : ''}`}>
+                <input
+                  type="radio"
                   name="autoResume"
                   checked={!!form.autoResumeOnNewDay}
                   onChange={() => setForm(prev => ({ ...prev, autoResumeOnNewDay: true }))}
-                  style={{ marginTop: '4px' }}
                 />
                 <div>
                   <strong>Sleep &amp; Auto-Resume Tomorrow (Recommended)</strong>
@@ -679,13 +679,12 @@ export function SettingsPage() {
                 </div>
               </label>
 
-              <label className={`preset-card ${!form.autoResumeOnNewDay ? 'active' : ''}`} style={{ textAlign: 'left', padding: '16px', cursor: 'pointer', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                <input 
-                  type="radio" 
+              <label className={`radio-option-card ${!form.autoResumeOnNewDay ? 'active' : ''}`}>
+                <input
+                  type="radio"
                   name="autoResume"
                   checked={!form.autoResumeOnNewDay}
                   onChange={() => setForm(prev => ({ ...prev, autoResumeOnNewDay: false }))}
-                  style={{ marginTop: '4px' }}
                 />
                 <div>
                   <strong>Stop — Require Manual Resume</strong>

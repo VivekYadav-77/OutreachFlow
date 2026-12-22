@@ -466,10 +466,10 @@ export function EmailActivity() {
       )}
 
       <div className="stats-grid activity-summary-grid">
-        <StatCard label="Replies" value={summary?.replies ?? 0} icon={<Reply size={20} />} />
-        <StatCard label="Bounces" value={summary?.bounces ?? 0} icon={<MailCheck size={20} />} />
-        <StatCard label="Invalid Addresses" value={summary?.invalidAddresses ?? 0} icon={<AlertTriangle size={20} />} />
-        <StatCard label="Imported Emails" value={summary?.importedEmails ?? 0} icon={<Inbox size={20} />} />
+        <StatCard label="Replies" value={summary?.replies ?? 0} icon={<Reply size={18} />} variant="accent" />
+        <StatCard label="Bounces" value={summary?.bounces ?? 0} icon={<MailCheck size={18} />} variant="error" />
+        <StatCard label="Invalid Addresses" value={summary?.invalidAddresses ?? 0} icon={<AlertTriangle size={18} />} variant="warning" />
+        <StatCard label="Imported Emails" value={summary?.importedEmails ?? 0} icon={<Inbox size={18} />} variant="info" />
       </div>
 
       <section className="panel activity-action-panel">

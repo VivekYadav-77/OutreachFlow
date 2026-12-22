@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  Activity,
   AlertTriangle,
   Check,
   CheckCircle,
@@ -358,7 +359,7 @@ export function Dashboard() {
               <RefreshCw size={16} className={loading ? "refresh-spin" : undefined} />
             </button>
           </div>
-          <GoogleAuthStatus />
+          <GoogleAuthStatus compact />
         </div>
       )}
     >
@@ -374,7 +375,7 @@ export function Dashboard() {
         </div>
       )}
       {workerStatus === "paused" && failedCount === 0 && pendingCount === 0 && pausedCount > 0 && (
-        <div className="auth-required-banner" style={{ borderColor: 'var(--warning-border, #b8860b)', background: 'var(--warning-bg, rgba(255, 165, 0, 0.08))' }}>
+        <div className="auth-required-banner banner-warning">
           <WifiOff size={22} />
           <div className="auth-required-content">
             <strong>Worker Paused — Internet Disconnected</strong>
@@ -390,8 +391,8 @@ export function Dashboard() {
         </div>
       )}
       {workerStatus === "completed" && (
-        <div className="auth-required-banner" style={{ borderColor: 'var(--success-border, #2e7d32)', background: 'var(--success-bg, rgba(46, 125, 50, 0.08))' }}>
-          <CheckCircle size={22} style={{ color: 'var(--success-text, #4caf50)' }} />
+        <div className="auth-required-banner banner-success">
+          <CheckCircle size={22} />
           <div className="auth-required-content">
             <strong>Queue Complete</strong>
             <span>All emails have been sent successfully.</span>
@@ -399,8 +400,8 @@ export function Dashboard() {
         </div>
       )}
       {workerStatus === "completed_with_failures" && (
-        <div className="auth-required-banner" style={{ borderColor: 'var(--warning-border, #b8860b)', background: 'var(--warning-bg, rgba(255, 165, 0, 0.08))' }}>
-          <AlertTriangle size={22} style={{ color: 'var(--warning-text, #ff9800)' }} />
+        <div className="auth-required-banner banner-warning">
+          <AlertTriangle size={22} />
           <div className="auth-required-content">
             <strong>Queue Complete — Some Emails Failed</strong>
             <span>{failedCount} email{failedCount === 1 ? '' : 's'} failed to send. Use the retry dialog to select which ones to try again.</span>
@@ -415,8 +416,8 @@ export function Dashboard() {
         </div>
       )}
       {data?.todayLimitReached && (workerStatus === "running" || workerStatus === "paused") && data?.autoResumeOnNewDay && (
-        <div className="auth-required-banner" style={{ borderColor: 'var(--info-border, #0288d1)', background: 'var(--info-bg, rgba(2, 136, 209, 0.08))' }}>
-          <Clock size={22} style={{ color: 'var(--info-text, #03a9f4)' }} />
+        <div className="auth-required-banner banner-info">
+          <Clock size={22} />
           <div className="auth-required-content">
             <strong>Today's Limit Reached — Auto-Resuming Tomorrow</strong>
             <span>The worker has sent all {data.dailyLimit} emails for today. It is sleeping and will automatically continue at midnight. No action needed.</span>
@@ -424,8 +425,8 @@ export function Dashboard() {
         </div>
       )}
       {data?.todayLimitReached && (workerStatus === "running" || workerStatus === "paused") && data?.autoResumeOnNewDay === false && (
-        <div className="auth-required-banner" style={{ borderColor: 'var(--warning-border, #b8860b)', background: 'var(--warning-bg, rgba(255, 165, 0, 0.08))' }}>
-          <Pause size={22} style={{ color: 'var(--warning-text, #ff9800)' }} />
+        <div className="auth-required-banner banner-warning">
+          <Pause size={22} />
           <div className="auth-required-content">
             <strong>Today's Limit Reached — Worker Will Stop</strong>
             <span>The worker has sent all {data.dailyLimit} emails for today. It is set to fully stop once the current cycle ends. Come back tomorrow and click Resume.</span>
@@ -442,10 +443,31 @@ export function Dashboard() {
         </div>
       )}
       <div className="stats-grid">
-        <StatCard label="Today's sent" value={data?.todaySent ?? 0} />
-        <StatCard label="Pending" value={data?.pending ?? 0} />
-        <StatCard label="Failed" value={data?.failed ?? 0} />
-        <StatCard label="Worker" value={workerStatus} />
+        <StatCard
+          label="Today's sent"
+          value={data?.todaySent ?? 0}
+          icon={<Send size={18} />}
+          variant="primary"
+          subtitle={`of ${data?.dailyLimit ?? 50} daily limit`}
+        />
+        <StatCard
+          label="Pending"
+          value={data?.pending ?? 0}
+          icon={<Clock size={18} />}
+          variant="warning"
+        />
+        <StatCard
+          label="Failed"
+          value={data?.failed ?? 0}
+          icon={<XCircle size={18} />}
+          variant="error"
+        />
+        <StatCard
+          label="Worker"
+          value={workerStatus.replace(/_/g, " ")}
+          icon={<Activity size={18} />}
+          variant={workerStatus === "running" ? "success" : workerStatus === "paused" ? "warning" : "info"}
+        />
       </div>
       <section className="panel">
         <div className="toolbar">
@@ -493,7 +515,7 @@ export function Dashboard() {
             onClick={() => setShowDeleteRecruitersConfirm(true)}
           >
             {actionLoading === "/api/recruiters/bulk/deletable" ? <Spinner size={14} /> : <Trash2 size={14} />}
-            Delete all recruiter
+            Delete all recruiters
           </button>
         </div>
       </section>
@@ -763,11 +785,11 @@ export function Dashboard() {
       )}
       <ConfirmModal
         isOpen={showDeleteRecruitersConfirm}
-        title="Delete all recruiter"
+        title="Delete all recruiters"
         message="Delete every recruiter that is currently allowed to be deleted? Recruiters with actively sending emails will be skipped. This action cannot be undone."
         onConfirm={deleteDeletableRecruiters}
         onCancel={() => setShowDeleteRecruitersConfirm(false)}
-        confirmText="Delete all recruiter"
+        confirmText="Delete all recruiters"
         isDestructive={true}
       />
       {showRetryFailedModal && (

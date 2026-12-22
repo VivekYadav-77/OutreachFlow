@@ -9,7 +9,7 @@ import Highlight from "@tiptap/extension-highlight";
 import LinkExtension from "@tiptap/extension-link";
 import ImageExtension from "@tiptap/extension-image";
 import { TextStyle } from "@tiptap/extension-text-style";
-import { RefreshCw, Upload } from "lucide-react";
+import { FileText, RefreshCw, Save, Sparkles, Upload } from "lucide-react";
 import { api } from "../api/client";
 import { Page } from "../components/Page";
 import { ComposerToolbar } from "../components/ComposerToolbar";
@@ -53,7 +53,8 @@ export function CoverLetterGenerator() {
       ImageExtension,
       TextAlign.configure({ types: ["heading", "paragraph"] })
     ],
-    content: ""
+    content: "",
+    editorProps: { attributes: { class: "composer-editor-content" } }
   });
 
   React.useEffect(() => {
@@ -99,7 +100,7 @@ export function CoverLetterGenerator() {
     setSaveStatus("");
     try {
       const skillsArray = form.focusSkills
-        ? form.focusSkills.split(",").map(s => s.trim()).filter(Boolean)
+        ? form.focusSkills.split(",").map((s) => s.trim()).filter(Boolean)
         : [];
 
       const result = await api<{ subject: string; html: string }>("/api/cover-letter/generate", {
@@ -159,31 +160,33 @@ export function CoverLetterGenerator() {
     <Page title="AI Cover Letter Generator">
       {error && <p className="error" style={{ marginBottom: "16px" }}>{error}</p>}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", alignItems: "start" }}>
-
+      <div className="cover-letter-layout">
         {/* Left Side: Setup & Input */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-
-          {/* Resume Upload / Active Card */}
-          <section className="panel" style={{ padding: "16px" }}>
-            <h2 style={{ marginTop: 0, marginBottom: "12px", fontSize: "18px" }}>Active Resume</h2>
+        <div className="stack" style={{ gap: "18px" }}>
+          <section className="panel" style={{ marginBottom: 0 }}>
+            <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <FileText size={18} style={{ color: "var(--primary-dark)" }} />
+              Active Resume
+            </h2>
             {loadingResume ? (
-              <p style={{ color: "var(--text-muted)" }}>Loading active resume...</p>
+              <p className="note-text">Loading active resume...</p>
             ) : activeResume ? (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--info-bg)", border: "1px solid var(--info-border)", borderRadius: "6px", padding: "12px" }}>
-                <div>
-                  <strong style={{ display: "block", color: "var(--info-text)" }}>{activeResume.originalName}</strong>
-                  <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Uploaded: {new Date(activeResume.createdAt).toLocaleDateString()}</span>
+              <div className="resume-active-card">
+                <div style={{ minWidth: 0 }}>
+                  <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {activeResume.originalName}
+                  </strong>
+                  <span>Uploaded {new Date(activeResume.createdAt).toLocaleDateString()}</span>
                 </div>
-                <label className={`button secondary ${uploading ? "disabled" : ""}`} style={{ minHeight: "32px", padding: "0 10px", fontSize: "14px", margin: 0 }}>
-                  {uploading ? <RefreshCw size={12} className="refresh-spin" /> : <Upload size={12} />}
+                <label className={`button secondary ${uploading ? "disabled" : ""}`} style={{ minHeight: "34px", padding: "0 12px", fontSize: "13px", margin: 0 }}>
+                  {uploading ? <RefreshCw size={13} className="refresh-spin" /> : <Upload size={13} />}
                   Replace
                   <input hidden type="file" accept=".pdf" disabled={uploading} onChange={(e) => e.target.files?.[0] && uploadResume(e.target.files[0])} />
                 </label>
               </div>
             ) : (
-              <div style={{ textAlign: "center", border: "2px dashed var(--border)", borderRadius: "6px", padding: "24px", color: "var(--text-muted)" }}>
-                <p style={{ margin: "0 0 12px 0" }}>No resume uploaded yet</p>
+              <div className="resume-empty-dropzone">
+                <p style={{ margin: "0 0 12px 0" }}>No PDF resume uploaded yet</p>
                 <label className={`button ${uploading ? "disabled" : ""}`}>
                   {uploading ? <RefreshCw size={14} className="refresh-spin" /> : <Upload size={14} />}
                   Upload PDF Resume
@@ -193,21 +196,27 @@ export function CoverLetterGenerator() {
             )}
           </section>
 
-          {/* Form Parameters */}
-          <section className="panel" style={{ padding: "16px" }}>
-            <h2 style={{ marginTop: 0, marginBottom: "16px", fontSize: "18px" }}>Generation Settings</h2>
+          <section className="panel" style={{ marginBottom: 0 }}>
+            <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Sparkles size={18} style={{ color: "var(--brand-indigo)" }} />
+              Generation Settings
+            </h2>
 
-            <div style={{ display: "flex", gap: "10px", marginBottom: "20px", background: "var(--sidebar-hover)", padding: "4px", borderRadius: "6px" }}>
+            <div className="mode-segmented" role="tablist" aria-label="Cover letter mode">
               <button
                 type="button"
-                style={{ flex: 1, minHeight: "32px", fontSize: "14px", background: mode === "specific" ? "var(--primary)" : "transparent", color: mode === "specific" ? "white" : "var(--sidebar-text-muted)", transition: "all 0.2s" }}
+                role="tab"
+                aria-selected={mode === "specific"}
+                className={mode === "specific" ? "active" : ""}
                 onClick={() => setMode("specific")}
               >
                 Target Specific Job
               </button>
               <button
                 type="button"
-                style={{ flex: 1, minHeight: "32px", fontSize: "14px", background: mode === "general" ? "var(--primary)" : "transparent", color: mode === "general" ? "white" : "var(--sidebar-text-muted)", transition: "all 0.2s" }}
+                role="tab"
+                aria-selected={mode === "general"}
+                className={mode === "general" ? "active" : ""}
                 onClick={() => setMode("general")}
               >
                 General Template
@@ -272,89 +281,87 @@ export function CoverLetterGenerator() {
                 <textarea
                   id="gen-description"
                   placeholder="Paste target job description snippet here..."
-                  rows={6}
-                  style={{ width: "100%", padding: "8px", borderRadius: "4px", border: "1px solid var(--border)", background: "var(--bg-body)", color: "var(--text-main)", resize: "vertical", font: "inherit" }}
+                  rows={5}
                   value={form.jobDescription}
                   onChange={(e) => setForm({ ...form, jobDescription: e.target.value })}
                 />
               </label>
 
-              <div style={{ marginTop: "12px" }}>
-                <button type="submit" disabled={generating || !activeResume} style={{ width: "100%", justifyContent: "center" }}>
-                  {generating ? (
-                    <>
-                      <RefreshCw size={14} className="refresh-spin" />
-                      Generating Cover Letter...
-                    </>
-                  ) : (
-                    "Generate Cover Letter"
-                  )}
-                </button>
-              </div>
+              <button type="submit" disabled={generating || !activeResume} style={{ width: "100%", marginTop: 4 }}>
+                {generating ? (
+                  <>
+                    <RefreshCw size={14} className="refresh-spin" />
+                    Generating Cover Letter...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={15} />
+                    Generate Cover Letter
+                  </>
+                )}
+              </button>
             </form>
           </section>
         </div>
 
         {/* Right Side: Generated Content & Editor */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <section className="panel" style={{ padding: "16px", minHeight: "500px" }}>
-            <h2 style={{ marginTop: 0, marginBottom: "16px", fontSize: "18px" }}>Generated Cover Letter</h2>
+        <section className="composer-shell">
+          <div style={{ padding: "18px 20px 14px", borderBottom: "1px solid var(--border-lighter)" }}>
+            <h2 style={{ margin: 0 }}>Generated Cover Letter</h2>
+          </div>
 
-            {editor ? (
-              <div className="composer" style={{ border: "1px solid var(--border)", borderRadius: "6px", display: "flex", flexDirection: "column", height: "100%" }}>
+          {editor ? (
+            <>
+              <input
+                type="text"
+                className="subject-input"
+                placeholder="Subject line..."
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+              />
+              <ComposerToolbar editor={editor} />
+              <div className="composer-editor">
+                <EditorContent editor={editor} />
+              </div>
+            </>
+          ) : (
+            <div style={{ padding: 24 }}>
+              <p className="note-text">Initializing editor...</p>
+            </div>
+          )}
 
-                {/* Subject Field */}
-                <div style={{ display: "flex", alignItems: "center", borderBottom: "1px solid var(--border)", padding: "10px 14px", gap: "8px" }}>
-                  <span style={{ fontWeight: "bold", color: "var(--text-muted)" }}>Subject:</span>
+          {editor?.getHTML() && subject.trim() && (
+            <div className="composer-footer" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+                <label htmlFor="save-name" style={{ flex: 1, minWidth: 220, display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--text-secondary)" }}>
+                  <span>Save as Template Name</span>
                   <input
-                    type="text"
-                    placeholder="Subject Line"
-                    style={{ flex: 1, border: "none", background: "transparent", fontSize: "15px", color: "var(--text-main)", fontWeight: "500", padding: 0 }}
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
+                    id="save-name"
+                    placeholder="e.g. Google React Dev Cover Letter"
+                    value={saveName}
+                    onChange={(e) => setSaveName(e.target.value)}
                   />
-                </div>
-
-                {/* Toolbar */}
-                <ComposerToolbar editor={editor} />
-
-                {/* Editor Content Area */}
-                <div style={{ padding: "14px", minHeight: "350px", overflowY: "auto" }}>
-                  <EditorContent editor={editor} />
-                </div>
+                </label>
+                <button type="button" onClick={handleSaveTemplate} disabled={saving}>
+                  {saving ? <RefreshCw size={14} className="refresh-spin" /> : <Save size={15} />}
+                  Save as Template
+                </button>
               </div>
-            ) : (
-              <p style={{ color: "var(--text-muted)" }}>Initializing editor...</p>
-            )}
-
-            {/* Save Template controls */}
-            {editor?.getHTML() && subject.trim() && (
-              <div style={{ marginTop: "20px", borderTop: "1px solid var(--border-light)", paddingTop: "16px" }}>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                  <label htmlFor="save-name" style={{ flex: 1 }}>
-                    <span style={{ fontSize: "13px", fontWeight: "bold", color: "var(--text-muted)", display: "block", marginBottom: "4px" }}>Save as Template Name</span>
-                    <input
-                      id="save-name"
-                      placeholder="e.g. Google React Dev Cover Letter"
-                      value={saveName}
-                      onChange={(e) => setSaveName(e.target.value)}
-                    />
-                  </label>
-                  <button onClick={handleSaveTemplate} disabled={saving} style={{ marginTop: "20px" }}>
-                    {saving && <RefreshCw size={14} className="refresh-spin" />}
-                    Save as Email Template
-                  </button>
-                </div>
-                {saveStatus && (
-                  <p style={{ marginTop: "8px", fontSize: "14px", fontWeight: "bold", color: saveStatus.includes("successfully") ? "var(--success-text)" : "var(--error-text)" }}>
-                    {saveStatus}
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
-        </div>
-
+              {saveStatus && (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: saveStatus.includes("successfully") ? "var(--success-text)" : "var(--error-text)"
+                  }}
+                >
+                  {saveStatus}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     </Page>
   );

@@ -773,12 +773,13 @@ export function Logs() {
       title="Logs"
       titleIcon={
         <button
+          type="button"
           onClick={handleRefresh}
-          className="help-icon-button"
+          className="header-icon-btn"
           title="Refresh Logs"
-          style={{ padding: "8px", margin: "0 0 0 12px" }}
+          aria-label="Refresh Logs"
         >
-          <RefreshCw size={16} className={loading ? "refresh-spin" : ""} />
+          <RefreshCw size={15} className={loading ? "refresh-spin" : ""} />
         </button>
       }
       actions={
@@ -890,17 +891,9 @@ export function Logs() {
 
       <section className="panel" style={{ position: "relative" }}>
         {loading && (
-          <div style={{
-            position: "absolute",
-            top: 0, left: 0, right: 0, bottom: 0,
-            background: "rgba(255, 255, 255, 0.15)",
-            backdropFilter: "blur(1px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 5
-          }}>
-            <span style={{ fontSize: "14px", fontWeight: "600", color: "var(--primary)" }}>Loading logs...</span>
+          <div className="table-loading-overlay">
+            <Spinner size={16} />
+            <span style={{ fontSize: "13.5px", fontWeight: "600", color: "var(--primary-dark)" }}>Loading logs...</span>
           </div>
         )}
 

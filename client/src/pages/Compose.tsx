@@ -273,9 +273,9 @@ export function Compose() {
     <Page
       title="Template Builder"
       actions={
-        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
           <button className="button secondary" onClick={newTemplate}>New Template</button>
-          <GoogleAuthStatus />
+          <GoogleAuthStatus compact />
         </div>
       }
     >

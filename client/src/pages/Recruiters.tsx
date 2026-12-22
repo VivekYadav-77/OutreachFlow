@@ -394,7 +394,7 @@ export function Recruiters() {
             />
           </label>
           <label htmlFor="add-designation">
-            <span>Designation<span className="required-star">*</span></span>
+            <span>Designation</span>
             <input
               id="add-designation"
               disabled={!hasTemplates || isSubmitting}
@@ -583,7 +583,7 @@ export function Recruiters() {
       {/* Edit Recruiter Modal */}
       {editingRecruiter && (
         <div className="modal-overlay" onClick={() => !editSubmitting && setEditingRecruiter(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px' }}>
+          <div className="modal-content modal-md" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>Edit Recruiter</h2>
               <button className="modal-close" disabled={editSubmitting} onClick={() => setEditingRecruiter(null)}><X size={24} /></button>
@@ -604,7 +604,7 @@ export function Recruiters() {
                   <input id="edit-email" required disabled={editSubmitting} type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
                 </label>
                 <label htmlFor="edit-designation">
-                  <span>Designation<span className="required-star">*</span></span>
+                  <span>Designation</span>
                   <input id="edit-designation" disabled={editSubmitting} value={editForm.designation} onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })} />
                 </label>
                 <label htmlFor="edit-templateId">
@@ -632,7 +632,7 @@ export function Recruiters() {
       {/* Import Result Modal */}
       {importResult && (
         <div className="modal-overlay" onClick={() => setImportResult(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
+          <div className="modal-content modal-md" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>Import Complete</h2>
               <button className="modal-close" onClick={() => setImportResult(null)}><X size={24} /></button>
